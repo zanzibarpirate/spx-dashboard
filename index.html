@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SPX IC">
+<meta name="theme-color" content="#0a0e1a">
+<title>SPX Iron Condor</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230a0e1a'/><text y='68' x='50' text-anchor='middle' font-size='52' font-family='monospace' fill='%2300ff88'>IC</text></svg>">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --green: #00ff88;
+    --green-dim: #00c86a;
+    --red: #ff3355;
+    --yellow: #ffcc00;
+    --blue: #4da6ff;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; max-width: 480px; margin: 0 auto; padding: 16px; padding-bottom: 40px; }
+
+  /* Header */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 0 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .logo { font-family: var(--font-display); font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { color: var(--green); }
+  .date-badge {
+    font-size: 10px; color: var(--muted); background: var(--surface2);
+    padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border);
+    letter-spacing: 0.5px;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 20px;
+    background: var(--surface); border-radius: 10px; padding: 4px;
+  }
+  .tab {
+    flex: 1; padding: 8px 4px; text-align: center; font-size: 10px;
+    font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.5px;
+    border-radius: 7px; border: none; cursor: pointer;
+    background: transparent; color: var(--muted);
+    transition: all 0.2s;
+  }
+  .tab.active { background: var(--surface2); color: var(--green); border: 1px solid var(--border); }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Section */
+  .section { margin-bottom: 16px; }
+  .section-title {
+    font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase;
+    margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+  }
+
+  /* Input grid */
+  .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .input-group { display: flex; flex-direction: column; gap: 4px; }
+  .input-group.full { grid-column: 1 / -1; }
+  .input-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .input-field {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--font-mono); font-size: 15px;
+    padding: 10px 12px; border-radius: 8px; width: 100%;
+    transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+  .input-field:focus { outline: none; border-color: var(--green); }
+  .input-field.highlight { border-color: var(--blue); color: var(--blue); }
+
+  select.input-field { appearance: none; -webkit-appearance: none; }
+
+  /* Run button */
+  .run-btn {
+    width: 100%; padding: 16px; margin-top: 4px;
+    background: linear-gradient(135deg, var(--green), var(--green-dim));
+    color: #0a0e1a; font-family: var(--font-display); font-size: 14px; font-weight: 800;
+    border: none; border-radius: 10px; cursor: pointer;
+    letter-spacing: 1px; text-transform: uppercase;
+    transition: all 0.2s; position: relative; overflow: hidden;
+  }
+  .run-btn:active { transform: scale(0.98); }
+
+  /* Result banner */
+  .result-banner {
+    border-radius: 12px; padding: 20px; margin-bottom: 20px;
+    border: 1px solid; text-align: center;
+    animation: fadeIn 0.4s ease;
+  }
+  .result-banner.go {
+    background: linear-gradient(135deg, rgba(0,255,136,0.12), rgba(0,200,106,0.06));
+    border-color: var(--green); color: var(--green);
+  }
+  .result-banner.nogo {
+    background: linear-gradient(135deg, rgba(255,51,85,0.12), rgba(200,0,40,0.06));
+    border-color: var(--red); color: var(--red);
+  }
+  .result-banner.caution {
+    background: linear-gradient(135deg, rgba(255,204,0,0.12), rgba(200,150,0,0.06));
+    border-color: var(--yellow); color: var(--yellow);
+  }
+  .result-verdict { font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+  .result-sub { font-size: 11px; margin-top: 4px; opacity: 0.8; }
+
+  /* Checklist */
+  .checklist { display: flex; flex-direction: column; gap: 6px; }
+  .check-item {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2); border-radius: 8px;
+    padding: 10px 12px; border: 1px solid var(--border);
+    animation: slideIn 0.3s ease both;
+  }
+  .check-icon { font-size: 14px; flex-shrink: 0; width: 20px; text-align: center; }
+  .check-label { flex: 1; font-size: 11px; color: var(--text); }
+  .check-detail { font-size: 10px; color: var(--muted); }
+  .check-item.pass { border-color: rgba(0,255,136,0.2); }
+  .check-item.fail { border-color: rgba(255,51,85,0.3); background: rgba(255,51,85,0.05); }
+  .check-item.warn { border-color: rgba(255,204,0,0.3); background: rgba(255,204,0,0.05); }
+  .check-item.info { border-color: rgba(77,166,255,0.2); }
+
+  /* Strike cards */
+  .strike-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .strike-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 12px; text-align: center;
+  }
+  .strike-card.call { border-color: rgba(255,51,85,0.3); }
+  .strike-card.put { border-color: rgba(0,255,136,0.3); }
+  .strike-side { font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .strike-type { font-size: 9px; color: var(--muted); margin-bottom: 6px; }
+  .strike-val { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+  .strike-card.call .strike-val { color: var(--red); }
+  .strike-card.put .strike-val { color: var(--green); }
+
+  /* Metrics row */
+  .metrics-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .metric-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 10px; text-align: center;
+  }
+  .metric-label { font-size: 8px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  .metric-val { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--blue); }
+
+  /* Exit row */
+  .exit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .exit-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px; text-align: center;
+  }
+  .exit-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+  .exit-val { font-size: 14px; font-weight: 500; color: var(--yellow); }
+
+  /* Events panel */
+  .events-list { display: flex; flex-direction: column; gap: 6px; }
+  .event-item {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .event-item.hard { border-left: 3px solid var(--red); }
+  .event-item.soft { border-left: 3px solid var(--yellow); }
+  .event-left { flex: 1; }
+  .event-name { font-size: 12px; color: var(--text); }
+  .event-date { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .event-badge {
+    font-size: 9px; padding: 2px 8px; border-radius: 10px;
+    font-weight: 600; letter-spacing: 0.5px;
+  }
+  .badge-hard { background: rgba(255,51,85,0.15); color: var(--red); border: 1px solid rgba(255,51,85,0.3); }
+  .badge-soft { background: rgba(255,204,0,0.1); color: var(--yellow); border: 1px solid rgba(255,204,0,0.3); }
+  .badge-clear { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.3); }
+
+  /* Settings panel */
+  .settings-group { margin-bottom: 20px; }
+  .settings-group-title {
+    font-size: 9px; letter-spacing: 2px; color: var(--blue); text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .settings-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 12px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: 4px;
+  }
+  .settings-key { font-size: 11px; color: var(--muted); }
+  .settings-val { font-size: 12px; color: var(--text); font-weight: 500; }
+
+  /* Filter row */
+  .filter-row { display: flex; gap: 6px; margin-bottom: 12px; }
+  .filter-btn {
+    flex: 1; padding: 7px; font-size: 10px; font-family: var(--font-mono);
+    border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--muted); cursor: pointer;
+    transition: all 0.15s;
+  }
+  .filter-btn.active { background: var(--surface); color: var(--text); border-color: var(--blue); }
+
+  /* Animations */
+  @keyframes fadeIn { from { opacity:0; transform: translateY(-4px); } to { opacity:1; transform: translateY(0); } }
+  @keyframes slideIn { from { opacity:0; transform: translateX(-6px); } to { opacity:1; transform: translateX(0); } }
+
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 12px; }
+  .empty-icon { font-size: 32px; margin-bottom: 10px; }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">SPX <span>IC</span> Screener</div>
+    <div class="date-badge" id="currentDate">—</div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('inputs')">INPUTS</button>
+    <button class="tab" onclick="switchTab('results')">RESULTS</button>
+    <button class="tab" onclick="switchTab('events')">EVENTS</button>
+    <button class="tab" onclick="switchTab('settings')">CONFIG</button>
+  </div>
+
+  <!-- ═══════════════════════════════ INPUTS PANEL ═══════════════════════════════ -->
+  <div class="panel active" id="panel-inputs">
+
+    <div class="section">
+      <div class="section-title">Market Inputs</div>
+      <div class="input-grid">
+        <div class="input-group">
+          <label class="input-label">SPX Price</label>
+          <input class="input-field" type="number" id="spxPrice" placeholder="6879" value="">
+        </div>
+        <div class="input-group">
+          <label class="input-label">VIX (%)</label>
+          <input class="input-field" type="number" id="vix" placeholder="19.86" step="0.01" value="">
+        </div>
+        <div class="input-group">
+          <label class="input-label">IV Percentile</label>
+          <input class="input-field" type="number" id="ivp" placeholder="60" value="">
+        </div>
+        <div class="input-group">
+          <label class="input-label">ATM IV (%)</label>
+          <input class="input-field" type="number" id="atmiv" placeholder="20.55" step="0.01" value="">
+        </div>
+        <div class="input-group">
+          <label class="input-label">ATR Today (14)</label>
+          <input class="input-field" type="number" id="atrToday" placeholder="80.2" step="0.1" value="">
+        </div>
+        <div class="input-group">
+          <label class="input-label">ATR Yesterday</label>
+          <input class="input-field" type="number" id="atrYest" placeholder="76.4" step="0.1" value="">
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Trade Parameters</div>
+      <div class="input-grid">
+        <div class="input-group">
+          <label class="input-label">Entry Date</label>
+          <input class="input-field highlight" type="date" id="entryDate">
+        </div>
+        <div class="input-group">
+          <label class="input-label">Expiry Date</label>
+          <input class="input-field highlight" type="date" id="expiryDate">
+        </div>
+        <div class="input-group">
+          <label class="input-label">Contracts</label>
+          <input class="input-field" type="number" id="contracts" placeholder="5" min="1" max="50" value="">
+        </div>
+        <div class="input-group">
+          <label class="input-label">Trend</label>
+          <select class="input-field" id="trend">
+            <option value="Up">Up</option>
+            <option value="Down" selected>Down</option>
+            <option value="Neutral">Neutral</option>
+            <option value="Choppy">Choppy</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <button class="run-btn" onclick="runAnalysis()">⚡ RUN PRE-FLIGHT CHECK</button>
+  </div>
+
+  <!-- ═══════════════════════════════ RESULTS PANEL ═══════════════════════════════ -->
+  <div class="panel" id="panel-results">
+    <div id="resultsContent">
+      <div class="empty-state">
+        <div class="empty-icon">📋</div>
+        Enter inputs and run the pre-flight check to see results here.
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════ EVENTS PANEL ═══════════════════════════════ -->
+  <div class="panel" id="panel-events">
+    <div class="filter-row">
+      <button class="filter-btn active" onclick="filterEvents('upcoming', this)">UPCOMING</button>
+      <button class="filter-btn" onclick="filterEvents('hard', this)">HARD ONLY</button>
+      <button class="filter-btn" onclick="filterEvents('all', this)">ALL</button>
+    </div>
+    <div class="events-list" id="eventsList"></div>
+  </div>
+
+  <!-- ═══════════════════════════════ SETTINGS PANEL ═══════════════════════════════ -->
+  <div class="panel" id="panel-settings">
+
+    <div class="settings-group">
+      <div class="settings-group-title">§3 DTE Range</div>
+      <div class="settings-row"><span class="settings-key">DTE Minimum</span><span class="settings-val">3 days</span></div>
+      <div class="settings-row"><span class="settings-key">DTE Maximum</span><span class="settings-val">10 days</span></div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">§4 Go/No-Go Thresholds</div>
+      <div class="settings-row"><span class="settings-key">IVP Minimum (PASS)</span><span class="settings-val">≥ 50</span></div>
+      <div class="settings-row"><span class="settings-key">IVP Caution Level</span><span class="settings-val">22</span></div>
+      <div class="settings-row"><span class="settings-key">VIX Maximum (PASS)</span><span class="settings-val">< 22</span></div>
+      <div class="settings-row"><span class="settings-key">VIX Caution Level</span><span class="settings-val">23</span></div>
+      <div class="settings-row"><span class="settings-key">Impact Score Block</span><span class="settings-val">≥ 4</span></div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">§5 ATR Sensitivity</div>
+      <div class="settings-row"><span class="settings-key">ATR Expansion Trigger</span><span class="settings-val">+5%</span></div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">§6 Strategy Defaults</div>
+      <div class="settings-row"><span class="settings-key">SD Call Multiplier</span><span class="settings-val">1.5σ</span></div>
+      <div class="settings-row"><span class="settings-key">SD Put Multiplier</span><span class="settings-val">1.75σ</span></div>
+      <div class="settings-row"><span class="settings-key">Spread Width</span><span class="settings-val">20 pts</span></div>
+      <div class="settings-row"><span class="settings-key">Days to Close Before Exp</span><span class="settings-val">2 days</span></div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">§7 Account & Risk</div>
+      <div class="settings-row"><span class="settings-key">Account Size</span><span class="settings-val">$80,000</span></div>
+      <div class="settings-row"><span class="settings-key">Max Risk % per Trade</span><span class="settings-val">4.0%</span></div>
+      <div class="settings-row"><span class="settings-key">Max Risk $ per Trade</span><span class="settings-val">$3,200</span></div>
+      <div class="settings-row"><span class="settings-key">Commission per Contract</span><span class="settings-val">$0.65</span></div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">§8 Position Sizing</div>
+      <div class="settings-row"><span class="settings-key">Suggested Max Contracts</span><span class="settings-val">1</span></div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">§2 Valid Entry Days</div>
+      <div class="settings-row"><span class="settings-key">Monday</span><span class="settings-val" style="color:var(--green)">✔ ALLOWED</span></div>
+      <div class="settings-row"><span class="settings-key">Tuesday</span><span class="settings-val" style="color:var(--green)">✔ ALLOWED</span></div>
+      <div class="settings-row"><span class="settings-key">Wednesday</span><span class="settings-val" style="color:var(--green)">✔ ALLOWED</span></div>
+      <div class="settings-row"><span class="settings-key">Thursday</span><span class="settings-val" style="color:var(--green)">✔ ALLOWED</span></div>
+      <div class="settings-row"><span class="settings-key">Friday</span><span class="settings-val" style="color:var(--green)">✔ ALLOWED</span></div>
+    </div>
+  </div>
+
+</div><!-- end .app -->
+
+<script>
+// ═══════════════ MACRO EVENTS DATABASE ═══════════════
+const MACRO_EVENTS = [
+  // 2026 NFP
+  {name:"NFP — Jan 2026",date:"2026-02-06",timing:"PRE",impact:5},
+  {name:"NFP — Feb 2026",date:"2026-03-06",timing:"PRE",impact:5},
+  {name:"NFP — Mar 2026",date:"2026-04-03",timing:"PRE",impact:5},
+  {name:"NFP — Apr 2026",date:"2026-05-08",timing:"PRE",impact:5},
+  {name:"NFP — May 2026",date:"2026-06-05",timing:"PRE",impact:5},
+  {name:"NFP — Jun 2026",date:"2026-07-02",timing:"PRE",impact:5},
+  {name:"NFP — Jul 2026",date:"2026-08-07",timing:"PRE",impact:5},
+  {name:"NFP — Aug 2026",date:"2026-09-04",timing:"PRE",impact:5},
+  {name:"NFP — Sep 2026",date:"2026-10-02",timing:"PRE",impact:5},
+  {name:"NFP — Oct 2026",date:"2026-11-06",timing:"PRE",impact:5},
+  {name:"NFP — Nov 2026",date:"2026-12-04",timing:"PRE",impact:5},
+  // 2026 CPI
+  {name:"CPI — Jan 2026",date:"2026-02-11",timing:"PRE",impact:5},
+  {name:"CPI — Feb 2026",date:"2026-03-11",timing:"PRE",impact:5},
+  {name:"CPI — Mar 2026",date:"2026-04-10",timing:"PRE",impact:5},
+  {name:"CPI — Apr 2026",date:"2026-05-12",timing:"PRE",impact:5},
+  {name:"CPI — May 2026",date:"2026-06-10",timing:"PRE",impact:5},
+  {name:"CPI — Jun 2026",date:"2026-07-14",timing:"PRE",impact:5},
+  {name:"CPI — Jul 2026",date:"2026-08-12",timing:"PRE",impact:5},
+  {name:"CPI — Aug 2026",date:"2026-09-11",timing:"PRE",impact:5},
+  {name:"CPI — Sep 2026",date:"2026-10-14",timing:"PRE",impact:5},
+  {name:"CPI — Oct 2026",date:"2026-11-10",timing:"PRE",impact:5},
+  {name:"CPI — Nov 2026",date:"2026-12-10",timing:"PRE",impact:5},
+  // 2026 PPI
+  {name:"PPI — Feb 2026",date:"2026-03-18",timing:"PRE",impact:4},
+  {name:"PPI — Mar 2026",date:"2026-04-14",timing:"PRE",impact:4},
+  {name:"PPI — Apr 2026",date:"2026-05-13",timing:"PRE",impact:4},
+  {name:"PPI — May 2026",date:"2026-06-11",timing:"PRE",impact:4},
+  {name:"PPI — Jun 2026",date:"2026-07-15",timing:"PRE",impact:4},
+  {name:"PPI — Jul 2026",date:"2026-08-13",timing:"PRE",impact:4},
+  {name:"PPI — Aug 2026",date:"2026-09-10",timing:"PRE",impact:4},
+  {name:"PPI — Sep 2026",date:"2026-10-15",timing:"PRE",impact:4},
+  {name:"PPI — Oct 2026",date:"2026-11-13",timing:"PRE",impact:4},
+  {name:"PPI — Nov 2026",date:"2026-12-15",timing:"PRE",impact:4},
+  // 2026 FOMC
+  {name:"FOMC Decision",date:"2026-03-18",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2026-04-29",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2026-06-17",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2026-07-29",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2026-09-16",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2026-10-28",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2026-12-09",timing:"INTRA",impact:5},
+  // 2026 OpEx
+  {name:"OpEx",date:"2026-02-20",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2026-03-20",timing:"INTRA",impact:5},
+  {name:"OpEx",date:"2026-04-17",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2026-05-15",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2026-06-19",timing:"INTRA",impact:5},
+  {name:"OpEx",date:"2026-07-17",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2026-08-21",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2026-09-18",timing:"INTRA",impact:5},
+  {name:"OpEx",date:"2026-10-16",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2026-11-20",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2026-12-18",timing:"INTRA",impact:5},
+  // 2026 GDP
+  {name:"GDP Advance Q1'26",date:"2026-04-29",timing:"PRE",impact:4},
+  {name:"GDP Advance Q2'26",date:"2026-07-30",timing:"PRE",impact:4},
+  {name:"GDP Advance Q3'26",date:"2026-10-29",timing:"PRE",impact:4},
+  // 2027 FOMC
+  {name:"FOMC Decision",date:"2027-01-27",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-03-17",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-04-28",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-06-09",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-07-28",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-09-15",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-10-27",timing:"INTRA",impact:5},
+  {name:"FOMC Decision",date:"2027-12-08",timing:"INTRA",impact:5},
+  // 2027 OpEx
+  {name:"OpEx",date:"2027-01-15",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2027-02-19",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2027-03-19",timing:"INTRA",impact:5},
+  {name:"OpEx",date:"2027-04-16",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2027-05-21",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2027-06-18",timing:"INTRA",impact:5},
+  {name:"OpEx",date:"2027-07-16",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2027-08-20",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2027-09-17",timing:"INTRA",impact:5},
+  {name:"OpEx",date:"2027-10-15",timing:"INTRA",impact:4},
+  {name:"OpEx",date:"2027-11-19",timing:"INTRA",impact:4},
+  {name:"OpEx / Quad Witch",date:"2027-12-17",timing:"INTRA",impact:5},
+  // Custom event from Trade Inputs
+  {name:"Iran Retaliation (Risk)",date:"2026-02-28",timing:"INTRA",impact:3},
+  {name:"CPI Release March",date:"2026-03-12",timing:"PRE",impact:5},
+];
+
+// ═══════════════ SETTINGS (from Excel) ═══════════════
+const CFG = {
+  dteMin: 3, dteMax: 10,
+  ivpMin: 50, ivpCaution: 22,
+  vixMax: 22, vixCaution: 23,
+  impactBlock: 4,
+  atrExpTrigger: 0.05,
+  sdCall: 1.5, sdPut: 1.75,
+  spreadWidth: 20,
+  daysClose: 2,
+  accountSize: 80000,
+  maxRiskPct: 0.04,
+  maxRiskDollar: 3200,
+  commission: 0.65,
+  maxContracts: 1
+};
+
+// ═══════════════ INIT ═══════════════
+document.addEventListener('DOMContentLoaded', () => {
+  const today = new Date();
+  document.getElementById('currentDate').textContent = today.toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}).toUpperCase();
+
+  // Set default dates
+  const fmt = d => d.toISOString().split('T')[0];
+  document.getElementById('entryDate').value = fmt(today);
+  // Default expiry = next Friday
+  const nextFri = new Date(today);
+  const dow = today.getDay();
+  const daysToFri = dow <= 5 ? 5 - dow + 7 : 6;
+  nextFri.setDate(today.getDate() + (daysToFri <= 7 ? daysToFri : daysToFri));
+  document.getElementById('expiryDate').value = fmt(nextFri);
+
+  renderEvents('upcoming');
+});
+
+// ═══════════════ TABS ═══════════════
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const tabs = ['inputs','results','events','settings'];
+    t.classList.toggle('active', tabs[i] === tab);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + tab).classList.add('active');
+}
+
+// ═══════════════ CORE LOGIC ═══════════════
+function runAnalysis() {
+  const spx = parseFloat(document.getElementById('spxPrice').value);
+  const vix = parseFloat(document.getElementById('vix').value);
+  const ivp = parseFloat(document.getElementById('ivp').value);
+  const atmiv = parseFloat(document.getElementById('atmiv').value);
+  const atrToday = parseFloat(document.getElementById('atrToday').value);
+  const atrYest = parseFloat(document.getElementById('atrYest').value);
+  const entryVal = document.getElementById('entryDate').value;
+  const expiryVal = document.getElementById('expiryDate').value;
+  const contracts = parseInt(document.getElementById('contracts').value) || 5;
+
+  if (!spx || !vix || !ivp) {
+    alert('Please enter SPX Price, VIX, and IVP at minimum.');
+    return;
+  }
+
+  const entryDate = new Date(entryVal + 'T12:00:00');
+  const expiryDate = new Date(expiryVal + 'T12:00:00');
+  const dte = Math.round((expiryDate - entryDate) / (1000*60*60*24));
+  const entryDow = entryDate.getDay(); // 0=Sun,1=Mon,...,6=Sat
+  const expiryDow = expiryDate.getDay();
+
+  // ─── CHECK 1: IVP ≥ 50
+  let ivpStatus, ivpDetail, ivpPass;
+  if (ivp >= CFG.ivpMin) {
+    ivpStatus = 'pass'; ivpPass = true;
+    ivpDetail = `IVP ${ivp}% ≥ ${CFG.ivpMin}% — PASS`;
+  } else if (ivp >= CFG.ivpCaution) {
+    ivpStatus = 'warn'; ivpPass = false;
+    ivpDetail = `IVP ${ivp}% — CAUTION (below ${CFG.ivpMin})`;
+  } else {
+    ivpStatus = 'fail'; ivpPass = false;
+    ivpDetail = `IVP ${ivp}% < ${CFG.ivpCaution} — FAIL`;
+  }
+
+  // ─── CHECK 2: VIX < 22
+  let vixStatus, vixDetail, vixPass;
+  if (vix < CFG.vixMax) {
+    vixStatus = 'pass'; vixPass = true;
+    vixDetail = `VIX ${vix} < ${CFG.vixMax} — PASS`;
+  } else if (vix < CFG.vixCaution) {
+    vixStatus = 'warn'; vixPass = false;
+    vixDetail = `VIX ${vix} — CAUTION (above ${CFG.vixMax})`;
+  } else {
+    vixStatus = 'fail'; vixPass = false;
+    vixDetail = `VIX ${vix} ≥ ${CFG.vixCaution} — FAIL`;
+  }
+
+  // ─── CHECK 3: DTE range
+  let dteStatus, dteDetail, dtePass;
+  if (dte >= CFG.dteMin && dte <= CFG.dteMax) {
+    dteStatus = 'pass'; dtePass = true;
+    dteDetail = `DTE = ${dte} — in range (${CFG.dteMin}–${CFG.dteMax})`;
+  } else {
+    dteStatus = 'fail'; dtePass = false;
+    dteDetail = `DTE = ${dte} — outside range (${CFG.dteMin}–${CFG.dteMax})`;
+  }
+
+  // ─── CHECK 4: Expiry is Friday
+  let expFriStatus, expFriDetail, expFriPass;
+  if (expiryDow === 5) {
+    expFriStatus = 'pass'; expFriPass = true;
+    expFriDetail = `Expiry ${formatDate(expiryDate)} is a Friday — confirmed`;
+  } else {
+    const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    expFriStatus = 'fail'; expFriPass = false;
+    expFriDetail = `Expiry is a ${days[expiryDow]} — must be Friday`;
+  }
+
+  // ─── CHECK 5: Entry day allowed (Mon–Fri)
+  let entryDayStatus, entryDayDetail, entryDayPass;
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  if (entryDow >= 1 && entryDow <= 5) {
+    entryDayStatus = 'pass'; entryDayPass = true;
+    entryDayDetail = `Entry ${days[entryDow]} — allowed per Settings`;
+  } else {
+    entryDayStatus = 'fail'; entryDayPass = false;
+    entryDayDetail = `Entry ${days[entryDow]} — weekend not allowed`;
+  }
+
+  // ─── CHECK 6: No HARD event in trade window
+  const windowEvents = getEventsInWindow(entryDate, expiryDate);
+  const hardEvents = windowEvents.filter(e => e.impact >= CFG.impactBlock);
+  let eventStatus, eventDetail, eventPass;
+  if (hardEvents.length === 0) {
+    eventStatus = 'pass'; eventPass = true;
+    eventDetail = 'No blocking events in window — clear';
+  } else {
+    eventStatus = 'fail'; eventPass = false;
+    const names = hardEvents.map(e => e.name).join(', ');
+    eventDetail = `BLOCKED: ${names}`;
+  }
+
+  // ─── CHECK 7: Contracts ≤ 10
+  let ctStatus, ctDetail, ctPass;
+  if (contracts <= 10) {
+    ctStatus = 'pass'; ctPass = true;
+    ctDetail = `Size OK — ${contracts} contract${contracts>1?'s':''}`;
+  } else {
+    ctStatus = 'fail'; ctPass = false;
+    ctDetail = `${contracts} contracts exceeds limit of 10`;
+  }
+
+  // ─── CHECK 8: ATR Expansion
+  let atrStatus, atrDetail, atrPass = true;
+  if (!atrToday || !atrYest) {
+    atrStatus = 'info';
+    atrDetail = 'Enter both ATR values to check';
+  } else {
+    const atrChange = (atrToday - atrYest) / atrYest;
+    if (atrChange > CFG.atrExpTrigger) {
+      atrStatus = 'warn'; atrPass = false;
+      atrDetail = `ATR expanded +${(atrChange*100).toFixed(1)}% — CAUTION`;
+    } else {
+      atrStatus = 'pass';
+      atrDetail = `ATR change ${(atrChange*100).toFixed(1)}% — normal`;
+    }
+  }
+
+  // ─── STRIKE CALCULATIONS
+  // Expected move = ATM_IV * sqrt(DTE/365) * SPX / sqrt(252) 
+  // Using: 1σ = SPX * (ATM_IV/100) * sqrt(DTE/365)
+  let sd1 = 0, shortCall = 0, longCall = 0, shortPut = 0, longPut = 0, exitDate = null, atrEmerg = 0;
+  if (spx && atmiv && dte > 0) {
+    sd1 = spx * (atmiv / 100) * Math.sqrt(dte / 365);
+    shortCall = Math.round(spx + CFG.sdCall * sd1);
+    longCall = shortCall + CFG.spreadWidth;
+    shortPut = Math.round(spx - CFG.sdPut * sd1);
+    longPut = shortPut - CFG.spreadWidth;
+    // Exit date = expiry - daysClose
+    exitDate = new Date(expiryDate);
+    exitDate.setDate(exitDate.getDate() - CFG.daysClose);
+    // ATR emergency threshold
+    if (atrToday) atrEmerg = (atrToday * 2).toFixed(1);
+  }
+
+  // ─── OVERALL DECISION
+  const allChecks = [ivpPass, vixPass, dtePass, expFriPass, entryDayPass, eventPass, ctPass];
+  const hasWarn = [ivpStatus, vixStatus, atrStatus].includes('warn');
+  const allPass = allChecks.every(Boolean);
+  const anyFail = allChecks.some(c => c === false);
+
+  let overallClass, overallText, overallSub;
+  if (!anyFail && !hasWarn) {
+    overallClass = 'go'; overallText = '✔ GO FOR TRADE'; overallSub = 'All checks passed — you may enter the trade';
+  } else if (!anyFail && hasWarn) {
+    overallClass = 'caution'; overallText = '⚠ PROCEED WITH CAUTION'; overallSub = 'No hard fails but review warnings before entering';
+  } else {
+    overallClass = 'nogo'; overallText = '✖ NO-GO'; overallSub = 'One or more checks failed — do not enter';
+  }
+
+  // ─── RENDER RESULTS
+  const profitZone = shortCall && shortPut ? shortCall - shortPut : 0;
+  const maxRiskTotal = CFG.spreadWidth * contracts * 100;
+
+  let html = `
+    <div class="result-banner ${overallClass}">
+      <div class="result-verdict">${overallText}</div>
+      <div class="result-sub">${overallSub}</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Pre-Flight Checklist</div>
+      <div class="checklist">
+        ${checkItem(ivpStatus, '1. IVP ≥ 50', ivpDetail)}
+        ${checkItem(vixStatus, '2. VIX < 22', vixDetail)}
+        ${checkItem(dteStatus, '3. DTE in valid range', dteDetail)}
+        ${checkItem(expFriStatus, '4. Expiration = Friday', expFriDetail)}
+        ${checkItem(entryDayStatus, '5. Entry day allowed', entryDayDetail)}
+        ${checkItem(eventStatus, '6. No HARD event in window', eventDetail)}
+        ${checkItem(ctStatus, '7. Contracts ≤ 10', ctDetail)}
+        ${checkItem(atrStatus, '8. ATR Expansion check', atrDetail)}
+      </div>
+    </div>`;
+
+  if (shortCall) {
+    html += `
+    <div class="section">
+      <div class="section-title">Strike Calculations — 1σ = ${sd1.toFixed(0)} pts</div>
+      <div class="strike-grid">
+        <div class="strike-card call">
+          <div class="strike-side">CALL SIDE</div>
+          <div class="strike-type">Short Call (sell)</div>
+          <div class="strike-val">${shortCall}</div>
+        </div>
+        <div class="strike-card put">
+          <div class="strike-side">PUT SIDE</div>
+          <div class="strike-type">Short Put (sell)</div>
+          <div class="strike-val">${shortPut}</div>
+        </div>
+        <div class="strike-card call" style="border-color:rgba(255,51,85,0.15)">
+          <div class="strike-side">CALL SIDE</div>
+          <div class="strike-type">Long Call (buy)</div>
+          <div class="strike-val" style="color:var(--muted)">${longCall}</div>
+        </div>
+        <div class="strike-card put" style="border-color:rgba(0,255,136,0.15)">
+          <div class="strike-side">PUT SIDE</div>
+          <div class="strike-type">Long Put (buy)</div>
+          <div class="strike-val" style="color:var(--muted)">${longPut}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Risk Metrics</div>
+      <div class="metrics-row">
+        <div class="metric-card">
+          <div class="metric-label">Profit Zone</div>
+          <div class="metric-val">${profitZone} pts</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Max Risk</div>
+          <div class="metric-val">$${maxRiskTotal.toLocaleString()}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">DTE</div>
+          <div class="metric-val">${dte}d</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Exit Logic</div>
+      <div class="exit-row">
+        <div class="exit-card">
+          <div class="exit-label">Target Exit (75%)</div>
+          <div class="exit-val">${exitDate ? formatDate(exitDate) : '—'}</div>
+        </div>
+        <div class="exit-card">
+          <div class="exit-label">ATR Emergency (2×)</div>
+          <div class="exit-val">${atrEmerg || '—'}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (windowEvents.length > 0) {
+    html += `
+    <div class="section">
+      <div class="section-title">Events in Trade Window</div>
+      <div class="events-list">`;
+    windowEvents.forEach(e => {
+      const cls = e.impact >= CFG.impactBlock ? 'hard' : 'soft';
+      const badge = e.impact >= CFG.impactBlock ? 'badge-hard' : 'badge-soft';
+      const label = e.impact >= CFG.impactBlock ? 'HARD' : 'SOFT';
+      html += `
+        <div class="event-item ${cls}">
+          <div class="event-left">
+            <div class="event-name">${e.name}</div>
+            <div class="event-date">${e.date} · ${e.timing} · Impact ${e.impact}</div>
+          </div>
+          <span class="event-badge ${badge}">${label}</span>
+        </div>`;
+    });
+    html += `</div></div>`;
+  }
+
+  document.getElementById('resultsContent').innerHTML = html;
+  switchTab('results');
+}
+
+function checkItem(status, label, detail) {
+  const icons = { pass:'✔', fail:'✖', warn:'⚠', info:'ℹ' };
+  const colors = { pass:'var(--green)', fail:'var(--red)', warn:'var(--yellow)', info:'var(--blue)' };
+  return `
+    <div class="check-item ${status}" style="animation-delay:${Math.random()*0.2}s">
+      <span class="check-icon" style="color:${colors[status]}">${icons[status]}</span>
+      <span class="check-label">${label}</span>
+      <span class="check-detail">${detail}</span>
+    </div>`;
+}
+
+function getEventsInWindow(entry, expiry) {
+  return MACRO_EVENTS.filter(e => {
+    const d = new Date(e.date + 'T12:00:00');
+    return d >= entry && d <= expiry;
+  });
+}
+
+function formatDate(d) {
+  return d.toLocaleDateString('en-US', {month:'2-digit', day:'2-digit', year:'numeric'});
+}
+
+// ═══════════════ EVENTS PANEL ═══════════════
+function renderEvents(filter) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  let events = [...MACRO_EVENTS].sort((a,b) => a.date.localeCompare(b.date));
+
+  if (filter === 'upcoming') {
+    events = events.filter(e => new Date(e.date + 'T12:00:00') >= today).slice(0, 20);
+  } else if (filter === 'hard') {
+    events = events.filter(e => e.impact >= CFG.impactBlock && new Date(e.date + 'T12:00:00') >= today).slice(0, 20);
+  } else {
+    events = events.slice(0, 40);
+  }
+
+  const list = document.getElementById('eventsList');
+  if (events.length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">📅</div>No events found.</div>';
+    return;
+  }
+
+  list.innerHTML = events.map(e => {
+    const isHard = e.impact >= CFG.impactBlock;
+    const cls = isHard ? 'hard' : 'soft';
+    const badge = isHard ? 'badge-hard' : 'badge-soft';
+    const label = isHard ? `IMPACT ${e.impact}` : `IMPACT ${e.impact}`;
+    const isPast = new Date(e.date + 'T12:00:00') < today;
+    return `
+      <div class="event-item ${cls}" style="${isPast ? 'opacity:0.4' : ''}">
+        <div class="event-left">
+          <div class="event-name">${e.name}</div>
+          <div class="event-date">${e.date} · ${e.timing}${isPast ? ' · PAST' : ''}</div>
+        </div>
+        <span class="event-badge ${badge}">${label}</span>
+      </div>`;
+  }).join('');
+}
+
+function filterEvents(type, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderEvents(type);
+}
+</script>
+
+<!-- PWA Service Worker Registration -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // Inline service worker for offline support
+    const swCode = `
+      const CACHE = 'spx-ic-v1';
+      self.addEventListener('install', e => {
+        e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/'])));
+      });
+      self.addEventListener('fetch', e => {
+        e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+      });
+    `;
+    const blob = new Blob([swCode], {type: 'application/javascript'});
+    const swUrl = URL.createObjectURL(blob);
+    navigator.serviceWorker.register(swUrl).catch(() => {});
+  });
+}
+</script>
+
+</body>
+</html>
